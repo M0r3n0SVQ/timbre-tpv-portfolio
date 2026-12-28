@@ -13,7 +13,9 @@ import MasVendido from "@/components/MasVendido";
 import { PRODUCTOS, CATEGORIAS } from "@/lib/carta";
 import { supabase } from "@/lib/supabase";
 import { claveItem } from "@/lib/itemIdentity";
-import { CATS_COCINA, categoriaCocina, esItemCocina, tieneCocinaPendiente, pendienteDe } from "@/lib/cocina";
+import { fijarCantidad } from "@/lib/cantidad";
+import { agruparCola, conCantidad, tandasDe, tandasPendientes } from "@/lib/tandas";
+import { CATS_COCINA, buscarServida, categoriaCocina, esItemCocina, tieneCocinaPendiente } from "@/lib/cocina";
 import { calcularCambio, cubrePendiente, desglosePorMetodo, esImporteParcialValido, itemsRestantes, parsearImporte, pendientePorCobrar, repartirEntre, superaPendiente, totalLineas, totalSeleccion, type LineaParcial } from "@/lib/cobro";
 import type { Cobro, Cuenta, Item, MetodoPago } from "@/lib/types";
 
@@ -71,6 +73,8 @@ function TPV() {
   const [importeParcial, setImporteParcial] = useState("");
 
   const [modal, setModal] = useState<Modal>(null);
+  const [lineaCantidad, setLineaCantidad] = useState<Item | null>(null);
+  const [cantidadTexto, setCantidadTexto] = useState("");
   const [efectivo, setEfectivo] = useState("");
   const [personas, setPersonas] = useState(2);
   const [confirmandoCierre, setConfirmandoCierre] = useState(false);
@@ -251,23 +255,28 @@ function TPV() {
     ? { nombre: cuentaActiva.nombre, items: cuentaActiva.items, total: cuentaActiva.total, fecha: new Date() }
     : null;
 
-  const pedidosPendientes = cuentas.flatMap((cuenta) =>
+  const pedidosPendientes = agruparCola(cuentas.flatMap((cuenta) =>
     cuenta.items
       .filter(esItemCocina)
-      .map((item) => ({
-        cuentaId: cuenta.id,
-        cuentaNombre: cuenta.nombre,
-        item,
-        pendiente: pendienteDe(item, servidas, cuenta.id),
-        categoria: categoriaCocina(item),
-        pagada: !!cuenta.pagada,
-      }))
-      .filter((x) => x.pendiente > 0)
+      .flatMap((item) => {
+        const servida = buscarServida(servidas, cuenta.id, item)?.cantidad_servida ?? 0;
+        return tandasPendientes(item, servida).map((t) => ({
+          cuentaId: cuenta.id,
+          cuentaNombre: cuenta.nombre,
+          item,
+          clave: claveItem(item.nombre, item.precio, categoriaCocina(item)),
+          servida,
+          at: t.at,
+          pendiente: t.n,
+          categoria: categoriaCocina(item),
+          pagada: !!cuenta.pagada,
+        }));
+      })
   ).sort((a, b) => {
-    const ta = a.item.added_at ? new Date(a.item.added_at).getTime() : Infinity;
-    const tb = b.item.added_at ? new Date(b.item.added_at).getTime() : Infinity;
+    const ta = a.at ? new Date(a.at).getTime() : Infinity;
+    const tb = b.at ? new Date(b.at).getTime() : Infinity;
     return ta - tb;
-  });
+  }));
 
   // ── Handlers ──────────────────────────────────────────────
 
@@ -311,9 +320,9 @@ function TPV() {
           // de la cola de cocina, no al principio por tener un timestamp antiguo.
           const servida = servidas.find((s) => s.cuenta_id === cuentaActiva.id && claveItem(s.item_nombre, s.precio, s.categoria) === claveItem(nombre, precio, categoria));
           const todoServido = (servida?.cantidad_servida ?? 0) >= i.cantidad;
-          return { ...i, ...extra, cantidad: i.cantidad + 1, ...(todoServido ? { added_at: now } : {}) };
+          return { ...conCantidad(i, i.cantidad + 1, now), ...extra, ...(todoServido ? { added_at: now } : {}) };
         })
-      : [...cuentaActiva.items, { nombre, precio, cantidad: 1, added_at: now, ...extra }];
+      : [...cuentaActiva.items, { nombre, precio, cantidad: 1, added_at: now, tandas: [{ at: now, n: 1 }], ...extra }];
     await actualizarCuenta(cuentaActiva.id, items);
   }
 
@@ -329,7 +338,7 @@ function TPV() {
         // cola, no al principio por conservar el added_at antiguo.
         const servida = servidas.find((s) => s.cuenta_id === cuentaActiva.id && claveItem(s.item_nombre, s.precio, s.categoria) === claveItem(nombre, precio, categoria));
         const todoServido = (servida?.cantidad_servida ?? 0) >= i.cantidad;
-        return { ...i, cantidad: i.cantidad + 1, ...(todoServido ? { added_at: now } : {}) };
+        return { ...conCantidad(i, i.cantidad + 1, now), ...(todoServido ? { added_at: now } : {}) };
       })
     );
   }
@@ -337,7 +346,7 @@ function TPV() {
   async function handleRestar(nombre: string, precio: number, categoria?: string) {
     if (!cuentaActiva) return;
     const items = cuentaActiva.items
-      .map((i) => (claveItem(i.nombre, i.precio, i.categoria) === claveItem(nombre, precio, categoria) ? { ...i, cantidad: i.cantidad - 1 } : i))
+      .map((i) => (claveItem(i.nombre, i.precio, i.categoria) === claveItem(nombre, precio, categoria) ? conCantidad(i, i.cantidad - 1, new Date().toISOString()) : i))
       .filter((i) => i.cantidad > 0);
     await actualizarCuenta(cuentaActiva.id, items);
     // Si el item desaparece del ticket, limpiar su registro de "servido" para
@@ -345,6 +354,16 @@ function TPV() {
     // de cocina. Se compara por nombre+precio+categoria: puede haber otra
     // línea con el mismo nombre en otra categoría (p.ej. "Queso" en
     // Montaditos y en Tapas) que no debe verse afectada.
+    if (!items.some((i) => claveItem(i.nombre, i.precio, i.categoria) === claveItem(nombre, precio, categoria))) await limpiarItem(cuentaActiva.id, nombre, precio, categoria ?? "");
+  }
+
+  async function handleFijarCantidad() {
+    if (!cuentaActiva || !lineaCantidad) return;
+    const { nombre, precio, categoria } = lineaCantidad;
+    const servida = servidas.find((s) => s.cuenta_id === cuentaActiva.id && claveItem(s.item_nombre, s.precio, s.categoria) === claveItem(nombre, precio, categoria))?.cantidad_servida ?? 0;
+    const items = fijarCantidad(cuentaActiva.items, { nombre, precio, categoria }, parseInt(cantidadTexto || "0", 10), servida, new Date().toISOString());
+    setLineaCantidad(null);
+    await actualizarCuenta(cuentaActiva.id, items);
     if (!items.some((i) => claveItem(i.nombre, i.precio, i.categoria) === claveItem(nombre, precio, categoria))) await limpiarItem(cuentaActiva.id, nombre, precio, categoria ?? "");
   }
 
@@ -362,14 +381,14 @@ function TPV() {
     const nombre = libreNombre.trim() || `Varios ${precio.toFixed(2)}€`;
     const existe = cuentaActiva.items.find((i) => claveItem(i.nombre, i.precio, i.categoria) === claveItem(nombre, precio, libreCategoria || undefined));
     const now = new Date().toISOString();
-    const nuevoItem: Item = { nombre, precio, cantidad: 1, added_at: now, ...(libreCategoria ? { categoria: libreCategoria } : {}) };
+    const nuevoItem: Item = { nombre, precio, cantidad: 1, added_at: now, tandas: [{ at: now, n: 1 }], ...(libreCategoria ? { categoria: libreCategoria } : {}) };
     const extraLibre = libreCategoria ? { categoria: libreCategoria } : {};
     const items = existe
       ? cuentaActiva.items.map((i) => {
           if (claveItem(i.nombre, i.precio, i.categoria) !== claveItem(nombre, precio, libreCategoria || undefined)) return i;
           const servida = servidas.find((s) => s.cuenta_id === cuentaActiva.id && claveItem(s.item_nombre, s.precio, s.categoria) === claveItem(nombre, i.precio, i.categoria));
           const todoServido = (servida?.cantidad_servida ?? 0) >= i.cantidad;
-          return { ...i, ...extraLibre, cantidad: i.cantidad + 1, ...(todoServido ? { added_at: now } : {}) };
+          return { ...conCantidad(i, i.cantidad + 1, now), ...extraLibre, ...(todoServido ? { added_at: now } : {}) };
         })
       : [...cuentaActiva.items, nuevoItem];
     await actualizarCuenta(cuentaActiva.id, items);
@@ -647,6 +666,7 @@ function TPV() {
         // principio de cocina (mismo caso que handleAgregar/handleSumar).
         const servidaDestinoCantidad = servidas.find((s) => s.cuenta_id === cuentaActiva.id && claveItem(s.item_nombre, s.precio, s.categoria) === claveItem(item.nombre, item.precio, item.categoria))?.cantidad_servida ?? 0;
         const destinoTodoServido = servidaDestinoCantidad >= existente.cantidad;
+        existente.tandas = [...tandasDe(existente), ...tandasDe(item)];
         existente.cantidad += item.cantidad;
         if (pendienteFuente > 0 && destinoTodoServido) existente.added_at = now;
         if (servidaFuenteCantidad > 0) servidasDestino.push({ nombre: item.nombre, precio: item.precio, categoria: item.categoria ?? "", cantidad: servidaDestinoCantidad + servidaFuenteCantidad });
@@ -927,7 +947,9 @@ function TPV() {
                         )}
                       </span>
                       <button onClick={() => handleRestar(item.nombre, item.precio, item.categoria)} className="w-8 h-8 rounded-full bg-gray-200 active:bg-red-200 font-bold text-sm shrink-0 touch-manipulation">−</button>
-                      <span className="w-5 text-center text-sm tabular-nums shrink-0 font-semibold">{item.cantidad}</span>
+                      <button onClick={() => { setLineaCantidad(item); setCantidadTexto(""); }}
+                        aria-label={`Escribir cantidad de ${item.nombre}`}
+                        className="min-w-8 h-8 px-1 rounded-lg bg-white border border-gray-300 active:bg-amber-100 text-center text-sm tabular-nums shrink-0 font-semibold touch-manipulation">{item.cantidad}</button>
                       <button onClick={() => handleSumar(item.nombre, item.precio, item.categoria)} className="w-8 h-8 rounded-full bg-gray-200 active:bg-green-200 font-bold text-sm shrink-0 touch-manipulation">+</button>
                       <span className="w-12 text-right text-xs text-amber-600 tabular-nums shrink-0 font-medium">{(item.precio * item.cantidad).toFixed(2)}€</span>
                       <button onClick={() => handleEliminarLinea(item.nombre, item.precio, item.categoria)} className="w-7 h-7 rounded-lg bg-gray-100 active:bg-red-100 text-gray-500 active:text-red-600 text-sm shrink-0 touch-manipulation">×</button>
@@ -1230,6 +1252,29 @@ function TPV() {
               )}
               <button onClick={() => setModal(null)} className="w-full py-3 bg-gray-100 active:bg-gray-200 rounded-xl text-gray-500 touch-manipulation">Cerrar</button>
             </div>
+        </BottomSheet>
+      )}
+
+      {/* ── Modal: Cantidad de una línea ── */}
+      {lineaCantidad && cuentaActiva && (
+        <BottomSheet>
+          <div className="p-5 flex flex-col gap-3">
+            <h2 className="text-xl font-bold text-center leading-tight">{lineaCantidad.nombre}</h2>
+            <p className="text-center text-gray-500 text-sm -mt-2">
+              Ahora: {lineaCantidad.cantidad} · {lineaCantidad.precio.toFixed(2)}€ cada uno
+            </p>
+            <div className="bg-gray-100 rounded-2xl px-4 py-3 text-right text-3xl font-bold tabular-nums min-h-[56px]">
+              {cantidadTexto || <span className="text-gray-400">{lineaCantidad.cantidad}</span>}
+            </div>
+            <NumPad value={cantidadTexto} onChange={setCantidadTexto} sinDecimales maxDigitos={3} />
+            <button onClick={handleFijarCantidad} disabled={cantidadTexto === ""}
+              className={`w-full py-4 disabled:opacity-30 rounded-2xl font-bold text-base touch-manipulation ${
+                cantidadTexto !== "" && parseInt(cantidadTexto, 10) === 0 ? "bg-red-600 active:bg-red-700 text-white" : "bg-amber-500 active:bg-amber-600"
+              }`}>
+              {cantidadTexto !== "" && parseInt(cantidadTexto, 10) === 0 ? "Quitar del ticket" : cantidadTexto === "" ? "Escribe la cantidad" : `Poner ${cantidadTexto} · ${(parseInt(cantidadTexto, 10) * lineaCantidad.precio).toFixed(2)}€`}
+            </button>
+            <button onClick={() => setLineaCantidad(null)} className="w-full py-3 bg-gray-100 active:bg-gray-200 rounded-2xl text-gray-500 touch-manipulation">Cancelar</button>
+          </div>
         </BottomSheet>
       )}
 
@@ -1835,8 +1880,8 @@ function TPV() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                {pedidosPendientes.map(({ cuentaId, cuentaNombre, item, pendiente, categoria, pagada }) => (
-                  <div key={`${cuentaId}-${claveItem(item.nombre, item.precio, categoria)}`} className={`bg-white rounded-2xl border shadow-sm flex items-center gap-3 px-4 py-3 ${pagada ? "border-green-300" : "border-gray-200"}`}>
+                {pedidosPendientes.map(({ cuentaId, cuentaNombre, item, servida, at, pendiente, categoria, pagada }) => (
+                  <div key={`${cuentaId}-${claveItem(item.nombre, item.precio, categoria)}-${at}`} className={`bg-white rounded-2xl border shadow-sm flex items-center gap-3 px-4 py-3 ${pagada ? "border-green-300" : "border-gray-200"}`}>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="text-base font-bold text-gray-900">{cuentaNombre}</p>
@@ -1851,11 +1896,11 @@ function TPV() {
                         <span className="text-base font-semibold text-gray-800">{item.nombre}</span>
                       </div>
                     </div>
-                    <span className="text-xl font-bold text-gray-700 tabular-nums w-8 text-center shrink-0">×{pendiente}</span>
+                    <span className="text-4xl font-extrabold text-gray-900 tabular-nums min-w-12 text-center shrink-0">×{pendiente}</span>
                     <div className="flex gap-2 shrink-0">
                       <button type="button" onClick={() => servirUno(cuentaId, item.nombre, item.precio, categoria)}
                         className="w-10 h-10 flex items-center justify-center rounded-xl bg-gray-100 active:bg-gray-200 text-gray-700 touch-manipulation text-xl font-bold">−</button>
-                      <button type="button" onClick={() => servirTodo(cuentaId, item.nombre, item.precio, categoria, item.cantidad)}
+                      <button type="button" onClick={() => servirTodo(cuentaId, item.nombre, item.precio, categoria, Math.min(item.cantidad, servida + pendiente))}
                         className="w-10 h-10 flex items-center justify-center rounded-xl bg-green-500 active:bg-green-600 text-white touch-manipulation">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />

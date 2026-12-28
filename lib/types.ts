@@ -1,9 +1,13 @@
+export type Tanda = { at: string; n: number };
+
 export type Item = {
   nombre: string;
   precio: number;
   cantidad: number;
   categoria?: string;
   added_at?: string;
+  // Cada vez que se pide: hora y unidades. Cocina enseña una tarjeta por tanda.
+  tandas?: Tanda[];
 };
 
 export type Cuenta = {

@@ -96,7 +96,7 @@ CREATE TABLE cuentas (
 );
 ```
 
-`items` es un array JSONB con la forma `[{ nombre, precio, cantidad, added_at?, categoria? }]`. El total se recalcula en el cliente y se persiste junto con los items. `added_at` marca cuándo se pidió esa línea por última vez y ordena la cola de la pantalla de Cocina (FIFO).
+`items` es un array JSONB con la forma `[{ nombre, precio, cantidad, added_at?, tandas?, categoria? }]`. El total se recalcula en el cliente y se persiste junto con los items. `tandas` (`[{ at, n }]`) guarda cuántas unidades se pidieron en cada momento y ordena la cola de Cocina: en el ticket es una sola línea, pero cada pedido ocupa su sitio en la cola. Lo servido se descuenta de la tanda más antigua y lo que se quita, de la última. Las líneas sin `tandas` usan `added_at`.
 
 ### `cobros`
 Histórico inmutable. Cada vez que se cobra una cuenta (entera o parcial), se inserta aquí. `metodo_pago` guarda cómo se pagó (`efectivo` o `tarjeta`). "Cerrar día" cierra el turno y las cuentas abiertas, pero no borra cobros: de ellos sale "Lo más vendido".
@@ -235,7 +235,7 @@ libre, ticket, cobro-rápido, lista-compra, juntar, cocina, más vendido
 | Turnos | Mañana/tarde compartidos entre dispositivos, caja de inicio |
 | Historial | Cobros agrupados por turno, con ticket |
 | Lo más vendido | Unidades por plato y categoría en un periodo. No cuenta las cuentas pagadas enteras por importe suelto, que no guardan los platos |
-| Pantalla de cocina | Tapas/montaditos pendientes, orden FIFO global, servir uno a uno o todo |
+| Pantalla de cocina | Tapas/montaditos pendientes, orden FIFO global por pedido, mismo plato y mesa juntos si no hay otra mesa en medio, servir uno a uno o todo |
 | Lista de compra | Checklist compartida |
 | Copia del día | Autoguardado restaurable desde el Historial |
 | PWA | Instalable en iOS/Android, pantalla completa, safe areas |
@@ -265,6 +265,8 @@ npm test
 
 - `lib/itemIdentity.test.ts` — identidad de un plato dentro de una cuenta.
 - `lib/cocina.test.ts` — cálculo de pendientes de cocina, incluido el caso del incidente.
+- `lib/tandas.test.ts` y `lib/agruparCola.test.ts` — orden de la cola de cocina.
+- `lib/cantidad.test.ts` — escribir la cantidad de una línea.
 - `lib/cobro.test.ts` — pendiente, cambio, dividir, cobro parcial por importe y por artículos, desglose efectivo/tarjeta y redondeo a céntimos.
 - `lib/masVendido.test.ts` — ventas por plato y categoría, y desde cuándo cuenta cada periodo.
 - `lib/health.test.ts` — respuesta del health check según lo que devuelve Supabase.
