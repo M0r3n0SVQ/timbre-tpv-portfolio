@@ -43,5 +43,6 @@ jobs:
 
       - name: Build (incluye el chequeo de tipos de TypeScript)
         run: npm run build
-	      - name: Build de la imagen Docker
+
+      - name: Build de la imagen Docker
         run: docker build -t timbre-tpv .
