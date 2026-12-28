@@ -99,7 +99,7 @@ CREATE TABLE cuentas (
 `items` es un array JSONB con la forma `[{ nombre, precio, cantidad, added_at?, categoria? }]`. El total se recalcula en el cliente y se persiste junto con los items. `added_at` marca cuándo se pidió esa línea por última vez y ordena la cola de la pantalla de Cocina (FIFO).
 
 ### `cobros`
-Histórico inmutable. Cada vez que se cobra una cuenta (entera o parcial), se inserta aquí. `metodo_pago` guarda cómo se pagó (`efectivo` o `tarjeta`).
+Histórico inmutable. Cada vez que se cobra una cuenta (entera o parcial), se inserta aquí. `metodo_pago` guarda cómo se pagó (`efectivo` o `tarjeta`). "Cerrar día" cierra el turno y las cuentas abiertas, pero no borra cobros: de ellos sale "Lo más vendido".
 
 ```sql
 CREATE TABLE cobros (
@@ -218,7 +218,7 @@ Historia: la primera versión no tenía autenticación y las tablas tenían RLS 
 └─────────────────────────────────┘
 
 Modales (BottomSheet): cobrar, parcial, dividir, cambio, historial,
-libre, ticket, cobro-rápido, lista-compra, juntar, cocina
+libre, ticket, cobro-rápido, lista-compra, juntar, cocina, más vendido
 ```
 
 ---
@@ -234,6 +234,7 @@ libre, ticket, cobro-rápido, lista-compra, juntar, cocina
 | Cobro rápido | Consumos rápidos sin cuenta asignada |
 | Turnos | Mañana/tarde compartidos entre dispositivos, caja de inicio |
 | Historial | Cobros agrupados por turno, con ticket |
+| Lo más vendido | Unidades por plato y categoría en un periodo. No cuenta las cuentas pagadas enteras por importe suelto, que no guardan los platos |
 | Pantalla de cocina | Tapas/montaditos pendientes, orden FIFO global, servir uno a uno o todo |
 | Lista de compra | Checklist compartida |
 | Copia del día | Autoguardado restaurable desde el Historial |
@@ -265,6 +266,7 @@ npm test
 - `lib/itemIdentity.test.ts` — identidad de un plato dentro de una cuenta.
 - `lib/cocina.test.ts` — cálculo de pendientes de cocina, incluido el caso del incidente.
 - `lib/cobro.test.ts` — pendiente, cambio, dividir, cobro parcial por importe y por artículos, desglose efectivo/tarjeta y redondeo a céntimos.
+- `lib/masVendido.test.ts` — ventas por plato y categoría, y desde cuándo cuenta cada periodo.
 - `lib/health.test.ts` — respuesta del health check según lo que devuelve Supabase.
 
 Al sacar los cálculos de cobro de `page.tsx` a `lib/cobro.ts` para testearlos salieron dos fallos que nadie había notado: *Calcular cambio* y *Dividir* usaban el total de la cuenta aunque ya hubiera un pago a cuenta (con 40 € de cuenta, 20 € pagados y 50 € entregados, daba 10 € de cambio en vez de 30 €), y al dividir 10 € entre 3 los tres pagos sumaban 9,99 €. Ambos están corregidos y cubiertos por tests.

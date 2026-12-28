@@ -78,16 +78,6 @@ export function useCobros() {
     return true;
   }
 
-  async function cerrarDia() {
-    const inicio = new Date();
-    if (inicio.getHours() < 6) inicio.setDate(inicio.getDate() - 1);
-    inicio.setHours(6, 0, 0, 0);
-    const { error } = await supabase.from("cobros").delete().gte("created_at", inicio.toISOString());
-    if (error) { reportError(`No se pudo cerrar el día: ${error.message}`); return false; }
-    setCobros([]);
-    return true;
-  }
-
   async function restaurarCobros(cobrosBackup: Cobro[]) {
     // upsert por id (no insert): si el cobro ya existe en la base de datos
     // (p.ej. al pulsar "Restaurar" más de una vez) se sobreescribe en vez de
@@ -110,5 +100,5 @@ export function useCobros() {
     await fetchCobros();
   }
 
-  return { cobros, loading, error, cobrarCuenta, actualizarMetodoPago, cerrarDia, restaurarCobros, refetch: fetchCobros };
+  return { cobros, loading, error, cobrarCuenta, actualizarMetodoPago, restaurarCobros, refetch: fetchCobros };
 }

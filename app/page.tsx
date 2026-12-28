@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import NumPad from "@/components/NumPad";
 import PantallaLogin from "@/components/PantallaLogin";
 import BottomSheet from "@/components/BottomSheet";
+import MasVendido from "@/components/MasVendido";
 import { PRODUCTOS, CATEGORIAS } from "@/lib/carta";
 import { supabase } from "@/lib/supabase";
 import { claveItem } from "@/lib/itemIdentity";
@@ -16,7 +17,7 @@ import { CATS_COCINA, categoriaCocina, esItemCocina, tieneCocinaPendiente, pendi
 import { calcularCambio, cubrePendiente, desglosePorMetodo, esImporteParcialValido, itemsRestantes, parsearImporte, pendientePorCobrar, repartirEntre, superaPendiente, totalLineas, totalSeleccion, type LineaParcial } from "@/lib/cobro";
 import type { Cobro, Cuenta, Item, MetodoPago } from "@/lib/types";
 
-type Modal = "cobrar" | "parcial" | "dividir" | "cambio" | "historial" | "libre" | "ticket" | "cobro-rapido" | "lista-compra" | "juntar" | "cocina" | null;
+type Modal = "cobrar" | "parcial" | "dividir" | "cambio" | "historial" | "libre" | "ticket" | "cobro-rapido" | "lista-compra" | "juntar" | "cocina" | "mas-vendido" | null;
 
 // Sin sesión no monto el TPV (sus hooks harían consultas que RLS rechaza)
 export default function Page() {
@@ -35,7 +36,7 @@ export default function Page() {
 
 function TPV() {
   const { cuentas, loading, error: errorCuentas, crearCuenta, actualizarCuenta, renombrarCuenta, eliminarCuenta, marcarPagada, abonarCuenta } = useCuentas();
-  const { cobros, error: errorCobros, cobrarCuenta, actualizarMetodoPago, cerrarDia, restaurarCobros } = useCobros();
+  const { cobros, error: errorCobros, cobrarCuenta, actualizarMetodoPago, restaurarCobros } = useCobros();
   const { sesion, loading: loadingSesion, error: errorSesion, iniciarTurno, cerrarTurno, actualizarCaja } = useSesion();
   const { servidas, servirUno, servirTodo, limpiarCuenta, limpiarItem } = useComandas();
 
@@ -489,7 +490,7 @@ function TPV() {
       await limpiarCuenta(cuenta.id);
       await eliminarCuenta(cuenta.id);
     }
-    await cerrarDia();
+    // Los cobros no se borran: de ellos sale "Lo más vendido"
     await cerrarTurno();
     setIdActiva(null);
     setConfirmandoCierre(false);
@@ -1581,11 +1582,14 @@ function TPV() {
         </BottomSheet>
       )}
 
+      {modal === "mas-vendido" && <MasVendido onCerrar={() => setModal("historial")} />}
+
       {/* ── Modal: Historial ── */}
       {modal === "historial" && (
         <BottomSheet maxWidth="md" maxHeight="85dvh">
             <div className="flex items-center justify-between px-5 pt-4 pb-3 shrink-0">
               <h2 className="text-xl font-bold">Historial del día</h2>
+              <button onClick={() => setModal("mas-vendido")} className="ml-auto mr-2 px-3 h-9 rounded-full bg-amber-100 active:bg-amber-200 text-amber-700 text-sm font-semibold touch-manipulation">Más vendido</button>
               <button onClick={() => { setModal(null); setConfirmandoCierre(false); setConfirmandoCierreTurno(false); setConfirmandoRestaurar(false); }} className="w-9 h-9 rounded-full bg-gray-100 active:bg-gray-200 text-gray-500 text-sm touch-manipulation">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto scroll-touch px-4 pb-2 flex flex-col gap-3">
@@ -1789,14 +1793,14 @@ function TPV() {
               )}
               {confirmandoCierre && (
                 <>
-                  <p className="text-center text-sm text-gray-500 pb-1">¿Seguro? Se borrará todo el historial de hoy.</p>
+                  <p className="text-center text-sm text-gray-500 pb-1">¿Seguro? Se cierra el turno. Los cobros de hoy se quedan guardados.</p>
                   {cuentas.length > 0 && (
                     <p className="text-center text-sm text-red-600 font-semibold pb-1">
                       ⚠ Hay {cuentas.length} cuenta{cuentas.length !== 1 ? "s" : ""} abierta{cuentas.length !== 1 ? "s" : ""} — también se eliminarán.
                     </p>
                   )}
                   <button onClick={handleCerrarDia} disabled={cerrandoDia} className="w-full py-4 bg-red-600 active:bg-red-700 disabled:opacity-50 text-white rounded-2xl text-sm font-bold touch-manipulation">
-                    {cerrandoDia ? "Cerrando…" : "Sí, cerrar y borrar historial"}
+                    {cerrandoDia ? "Cerrando…" : "Sí, cerrar día"}
                   </button>
                   <button onClick={() => setConfirmandoCierre(false)} disabled={cerrandoDia} className="w-full py-4 bg-gray-100 active:bg-gray-200 disabled:opacity-50 text-gray-500 rounded-2xl text-sm touch-manipulation">Cancelar</button>
                 </>
