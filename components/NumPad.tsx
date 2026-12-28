@@ -2,11 +2,13 @@
 
 const TECLAS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 
-type Props = { value: string; onChange: (next: string) => void };
+type Props = { value: string; onChange: (next: string) => void; sinDecimales?: boolean; maxDigitos?: number };
 
-export default function NumPad({ value, onChange }: Props) {
+export default function NumPad({ value, onChange, sinDecimales = false, maxDigitos }: Props) {
   function pulsar(d: string) {
     if (d === "⌫") { onChange(value.slice(0, -1)); return; }
+    if (d === "." && sinDecimales) return;
+    if (maxDigitos !== undefined && value.length >= maxDigitos) return;
     if (d === "." && value.includes(".")) return;
     if ((value.split(".")[1]?.length ?? 0) >= 2) return;
     onChange(value + d);
@@ -18,7 +20,8 @@ export default function NumPad({ value, onChange }: Props) {
         <button
           key={i}
           onClick={() => pulsar(d)}
-          className="py-4 bg-gray-100 active:bg-gray-200 rounded-xl font-semibold text-xl touch-manipulation"
+          disabled={d === "." && sinDecimales}
+          className="py-4 bg-gray-100 active:bg-gray-200 disabled:invisible rounded-xl font-semibold text-xl touch-manipulation"
         >
           {d}
         </button>

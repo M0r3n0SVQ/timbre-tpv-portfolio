@@ -20,7 +20,8 @@ Funciona contra un proyecto de Supabase de demostración, separado del de produc
 - Cobro completo, parcial (por artículos o por importe), dividido entre N y cálculo de cambio, siempre sobre lo que queda por pagar; efectivo o tarjeta con desglose de caja.
 - Turnos de mañana y tarde compartidos entre dispositivos, con historial de cobros y ticket.
 - Lo más vendido por categoría: hoy, 7 días, 30 días o desde el principio.
-- Pantalla de cocina con los platos pendientes en orden de llegada.
+- Pantalla de cocina en orden de llegada: si una mesa repite plato después de que pida otra, lo nuevo sale al final de la cola.
+- Cantidad de cada línea con + y −, o escribiéndola con el teclado.
 - Lista de la compra compartida.
 - PWA instalable en iOS y Android.
 
