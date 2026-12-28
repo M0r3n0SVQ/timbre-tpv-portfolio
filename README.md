@@ -19,6 +19,7 @@ Funciona contra un proyecto de Supabase de demostración, separado del de produc
 - Cuentas simultáneas por mesa o cliente: añadir productos, juntar cuentas, renombrar, borrar.
 - Cobro completo, parcial (por artículos o por importe), dividido entre N y cálculo de cambio, siempre sobre lo que queda por pagar; efectivo o tarjeta con desglose de caja.
 - Turnos de mañana y tarde compartidos entre dispositivos, con historial de cobros y ticket.
+- Lo más vendido por categoría: hoy, 7 días, 30 días o desde el principio.
 - Pantalla de cocina con los platos pendientes en orden de llegada.
 - Lista de la compra compartida.
 - PWA instalable en iOS y Android.
@@ -62,7 +63,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Supabase (PostgreSQL) 
 
 ```
 app/                  Interfaz (Next.js App Router): página única, layout PWA, manifest y `/api/health`
-components/           Componentes reutilizables (BottomSheet, NumPad, PantallaLogin)
+components/           Componentes reutilizables (BottomSheet, MasVendido, NumPad, PantallaLogin)
 hooks/                Un hook por dominio: autenticación, cuentas, cobros, sesión, cocina
 lib/                  Lógica pura y testeada + cliente de Supabase
 supabase/schema.sql   Esquema de la base de datos
