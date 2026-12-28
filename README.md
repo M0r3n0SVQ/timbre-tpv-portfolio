@@ -125,6 +125,21 @@ Nunca se usa la clave `service_role` ni la contraseña de la base de datos en el
 - **Tests:** la lógica crítica (identidad de platos, cocina y cálculos de cobro) está extraída a `lib/` y cubierta con tests, a raíz de un [incidente real en producción](./ARCHITECTURE.md#incidente-platos-homónimos-entre-categorías). Al testear el cobro salió otro fallo: el cambio y el dividir no descontaban lo ya pagado a cuenta ([detalle](./ARCHITECTURE.md#tests-y-ci)).
 - **Seguridad:** autenticación de Supabase y Row Level Security en todas las tablas; sin sesión, la clave pública no da acceso a ningún dato. Una sola contraseña por dispositivo, que se queda guardada y se renueva sola para no interrumpir el servicio.
 
+## Ejecutar con Docker
+
+Requisitos: Docker Desktop (o Docker Engine con Compose) y un proyecto de Supabase configurado como en el apartado anterior.
+
+```bash
+cp .env.example .env.local   # y rellena las tres variables
+docker compose --env-file .env.local up --build
+```
+
+La app queda en <http://localhost:3000>. Para pararla: `Ctrl + C` y `docker compose --env-file .env.local down`.
+
+- Imagen multi-stage sobre `node:22-alpine` con salida `standalone` de Next.js (unos 196 MB descomprimida, 65 MB comprimida).
+- El contenedor se ejecuta con el usuario `node`, no como root.
+- Las variables `NEXT_PUBLIC_*` se incrustan al compilar: si cambian, hay que reconstruir la imagen.
+
 ### Operación
 
 | Documento | Para qué |
