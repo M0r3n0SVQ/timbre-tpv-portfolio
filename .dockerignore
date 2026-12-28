@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env*
+.vercel
+npm-debug.log*
+*.dump
+*.sql.gz
+*.age
+*.key
+clave-age*.txt
+backups
+salida
+descarga

@@ -1,0 +1,11 @@
+services:
+  tpv:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?falta la URL}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?falta la clave}
+        NEXT_PUBLIC_TPV_EMAIL: ${NEXT_PUBLIC_TPV_EMAIL:?falta el email}
+    image: timbre-tpv
+    ports:
+      - "127.0.0.1:3000:3000"
